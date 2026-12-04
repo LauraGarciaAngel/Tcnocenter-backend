@@ -118,7 +118,7 @@ public class CarritoServiceImpl implements CarritoService {
     @Transactional
     public CarritoResponse fusionar(Long usuarioId, UUID tokenInvitado) {
         if (usuarioId == null) {
-            throw new ReglaNegocioException("USUARIO_REQUERIDO", "Se requiere X-Usuario-Id para fusionar el carrito");
+            throw new ReglaNegocioException("USUARIO_REQUERIDO", "Se requiere un usuario autenticado para fusionar el carrito");
         }
         if (tokenInvitado == null) {
             throw new ReglaNegocioException("TOKEN_CARRITO_REQUERIDO", "Se requiere X-Carrito-Token para fusionar el carrito");
@@ -174,7 +174,7 @@ public class CarritoServiceImpl implements CarritoService {
         }
         if (tokenInvitado == null) {
             throw new ReglaNegocioException("IDENTIFICADOR_CARRITO_REQUERIDO",
-                    "Se requiere X-Carrito-Token o X-Usuario-Id");
+                    "Se requiere X-Carrito-Token o autenticación de usuario");
         }
         return carritoRepository.findByTokenInvitadoAndEstado(tokenInvitado, EstadoCarrito.ACTIVO)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Carrito invitado no encontrado"));
@@ -187,7 +187,7 @@ public class CarritoServiceImpl implements CarritoService {
         }
         if (tokenInvitado == null) {
             throw new ReglaNegocioException("IDENTIFICADOR_CARRITO_REQUERIDO",
-                    "Se requiere X-Carrito-Token o X-Usuario-Id");
+                    "Se requiere X-Carrito-Token o autenticación de usuario");
         }
         return carritoRepository.findByTokenInvitadoAndEstado(tokenInvitado, EstadoCarrito.ACTIVO)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Carrito invitado no encontrado"));

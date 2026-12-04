@@ -6,6 +6,7 @@ import com.tcnocenter.tcnocenter_backend.dto.response.PedidoResponse;
 import com.tcnocenter.tcnocenter_backend.model.enums.EstadoPedido;
 import com.tcnocenter.tcnocenter_backend.service.PedidoService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import java.nio.charset.StandardCharsets;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping("/api/v1/admin/pedidos")
 @Tag(name = "Admin Pedidos", description = "Consulta y administración de pedidos")
 public class AdminPedidoController {
