@@ -14,7 +14,7 @@ public class Color {
     @Column(nullable = false, unique = true, length = 80)
     private String nombre;
 
-    @Column(name = "codigo_hex", columnDefinition = "CHAR(7)", length = 7)
+    @Column(name = "codigo_hex", columnDefinition = "bpchar(7)", length = 7)
     private String codigoHex;
 
     public Color() {}
