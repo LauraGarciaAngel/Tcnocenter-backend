@@ -1,0 +1,16 @@
+spring:
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    root: WARN
+    com.tcnocenter.tcnocenter_backend: INFO
+
+springdoc:
+  swagger-ui:
+    enabled: false
+
+server:
+  error:
+    include-message: never
