@@ -13,6 +13,7 @@ import java.util.Optional;
 public interface ProductoVarianteRepository extends JpaRepository<ProductoVariante, Long> {
 
     List<ProductoVariante> findByProductoIdAndEstadoTrue(Long productoId);
+    long countByEstadoTrueAndStockLessThan(int stock);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT v FROM ProductoVariante v WHERE v.id = :id")
