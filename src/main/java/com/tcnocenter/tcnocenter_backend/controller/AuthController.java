@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -37,6 +38,12 @@ public class AuthController {
     @SecurityRequirement(name = "bearerAuth")
     public UsuarioResponse me(Principal principal) {
         return auth.me(principal.getName());
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout() {
+        SecurityContextHolder.clearContext();
     }
 
     @ExceptionHandler(AuthenticationException.class)
