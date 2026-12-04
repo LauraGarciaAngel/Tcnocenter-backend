@@ -63,6 +63,22 @@ API REST de Tcnocenter, una tienda de tecnología especializada en smartphones o
 
 Requisitos previos: **Java 21** y **PostgreSQL**.
 
+1. Copia `.env.example` como `.env` (no subas `.env` a Git) y configura tus credenciales de PostgreSQL junto con una clave `JWT_SECRET` en Base64 de al menos 32 bytes (256 bits). Puedes generar una clave válida así:
+
+   ```powershell
+   # Windows (PowerShell)
+   $bytes = New-Object byte[] 32
+   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   [Convert]::ToBase64String($bytes)
+   ```
+
+   ```bash
+   # Linux / macOS
+   openssl rand -base64 32
+   ```
+
+2. Inicia la aplicación:
+
 ```bash
 # Windows (PowerShell)
 .\mvnw.cmd spring-boot:run
