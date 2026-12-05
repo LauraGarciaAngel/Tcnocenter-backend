@@ -4,6 +4,7 @@ import com.tcnocenter.tcnocenter_backend.model.entity.Producto;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
 
@@ -14,4 +15,7 @@ public interface ProductoRepository
     Optional<Producto> findDetalleByIdAndEstadoTrue(Long id);
 
     boolean existsBySkuIgnoreCase(String sku);
+
+    @Query("SELECT COALESCE(SUM(p.stockTotal), 0) FROM Producto p WHERE p.estado = true")
+    Long sumarStockTotalActivo();
 }

@@ -4,6 +4,7 @@ import com.tcnocenter.tcnocenter_backend.dto.request.ProductoRequest;
 import com.tcnocenter.tcnocenter_backend.dto.response.ProductoDetalleResponse;
 import com.tcnocenter.tcnocenter_backend.service.ProductoService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping("/api/v1/admin/productos")
 @Tag(name = "Admin Productos", description = "CRUD de productos (administración)")
 public class AdminProductoController {
