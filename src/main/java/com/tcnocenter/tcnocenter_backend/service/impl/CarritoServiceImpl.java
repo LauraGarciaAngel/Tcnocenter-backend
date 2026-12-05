@@ -28,6 +28,8 @@ import java.util.UUID;
 @Service
 public class CarritoServiceImpl implements CarritoService {
 
+    public static final int MAX_UNIDADES_CARRITO = 2;
+
     private final CarritoRepository carritoRepository;
     private final ItemCarritoRepository itemCarritoRepository;
     private final ProductoVarianteRepository varianteRepository;
@@ -61,6 +63,14 @@ public class CarritoServiceImpl implements CarritoService {
     @Transactional
     public CarritoResponse agregarItem(Long usuarioId, UUID tokenInvitado, CarritoItemRequest request) {
         Carrito carrito = obtenerOCrearCarrito(usuarioId, tokenInvitado);
+        long unidadesActuales = carrito.getItems().stream()
+                .mapToLong(ItemCarrito::getCantidad)
+                .sum();
+        if (unidadesActuales + request.cantidad() > MAX_UNIDADES_CARRITO) {
+            throw new ReglaNegocioException("LIMITE_CARRITO_EXCEDIDO",
+                    "Solo puedes llevar máximo " + MAX_UNIDADES_CARRITO + " unidades por pedido");
+        }
+
         ProductoVariante variante = obtenerVarianteDisponible(request.productoVarianteId());
         ItemCarrito item = itemCarritoRepository
                 .findByCarrito_IdAndVariante_Id(carrito.getId(), variante.getId())
@@ -89,6 +99,14 @@ public class CarritoServiceImpl implements CarritoService {
         Carrito carrito = obtenerOCrearCarrito(usuarioId, tokenInvitado);
         ItemCarrito item = itemCarritoRepository.findByIdAndCarrito_Id(itemId, carrito.getId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Ítem de carrito no encontrado: " + itemId));
+        long otrasUnidades = carrito.getItems().stream()
+                .filter(i -> !i.getId().equals(item.getId()))
+                .mapToLong(ItemCarrito::getCantidad)
+                .sum();
+        if (otrasUnidades + request.cantidad() > MAX_UNIDADES_CARRITO) {
+            throw new ReglaNegocioException("LIMITE_CARRITO_EXCEDIDO",
+                    "Solo puedes llevar máximo " + MAX_UNIDADES_CARRITO + " unidades por pedido");
+        }
         ProductoVariante variante = obtenerVarianteDisponible(item.getVariante().getId());
         validarStock(variante, request.cantidad());
         item.setCantidad(request.cantidad());
@@ -133,6 +151,13 @@ public class CarritoServiceImpl implements CarritoService {
                     nuevo.setUsuario(usuario);
                     return carritoRepository.save(nuevo);
                 });
+
+        long totalCombinado = destino.getItems().stream().mapToLong(ItemCarrito::getCantidad).sum()
+                + invitado.getItems().stream().mapToLong(ItemCarrito::getCantidad).sum();
+        if (totalCombinado > MAX_UNIDADES_CARRITO) {
+            throw new ReglaNegocioException("LIMITE_CARRITO_EXCEDIDO",
+                    "Solo puedes llevar máximo " + MAX_UNIDADES_CARRITO + " unidades por pedido");
+        }
 
         for (ItemCarrito itemInvitado : invitado.getItems().stream()
                 .sorted(Comparator.comparing(item -> item.getVariante().getId()))

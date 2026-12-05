@@ -1,6 +1,9 @@
 package com.tcnocenter.tcnocenter_backend.service.impl;
 
 import com.tcnocenter.tcnocenter_backend.dto.request.CheckoutRequest;
+import com.tcnocenter.tcnocenter_backend.dto.response.AdminPedidosResumenResponse;
+import com.tcnocenter.tcnocenter_backend.dto.response.ExpiracionPedidosResponse;
+import com.tcnocenter.tcnocenter_backend.dto.response.MetodoEnvioResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.PageResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.PedidoItemResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.PedidoResponse;
@@ -17,6 +20,7 @@ import com.tcnocenter.tcnocenter_backend.model.enums.EstadoCarrito;
 import com.tcnocenter.tcnocenter_backend.model.enums.EstadoPedido;
 import com.tcnocenter.tcnocenter_backend.repository.CarritoRepository;
 import com.tcnocenter.tcnocenter_backend.repository.PedidoRepository;
+import com.tcnocenter.tcnocenter_backend.repository.PedidoSpecifications;
 import com.tcnocenter.tcnocenter_backend.repository.ProductoVarianteRepository;
 import com.tcnocenter.tcnocenter_backend.repository.UsuarioRepository;
 import com.tcnocenter.tcnocenter_backend.service.PedidoService;
@@ -28,8 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.StringWriter;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -37,8 +43,17 @@ import java.util.UUID;
 @Service
 public class PedidoServiceImpl implements PedidoService {
 
+    public static final String METODO_PAGO_QR = "Pago de contado por Billetera Virtual QR";
+
+    private static final List<MetodoEnvioResponse> METODOS_ENVIO = List.of(
+            new MetodoEnvioResponse("SERVIENTREGA", "ServiEntrega", "1–2 días hábiles", new BigDecimal("18250.00")),
+            new MetodoEnvioResponse("COORDINADORA", "Coordinadora", "2–3 días hábiles", new BigDecimal("16500.00")),
+            new MetodoEnvioResponse("RECOGIDA_TIENDA", "Recogida en tienda (C. C. Avenida Chile)", "Mismo día hábil", BigDecimal.ZERO)
+    );
+
     private static final List<EstadoPedido> ESTADOS_VENTA = List.of(
-            EstadoPedido.PAGADO, EstadoPedido.ENVIADO, EstadoPedido.COMPLETADO);
+            EstadoPedido.PAGADO, EstadoPedido.VERIFICADO, EstadoPedido.EN_PREPARACION,
+            EstadoPedido.ENVIADO, EstadoPedido.COMPLETADO);
 
     private final CarritoRepository carritoRepository;
     private final PedidoRepository pedidoRepository;
@@ -59,8 +74,20 @@ public class PedidoServiceImpl implements PedidoService {
     }
 
     @Override
+    public List<MetodoEnvioResponse> listarMetodosEnvio() {
+        return METODOS_ENVIO;
+    }
+
+    @Override
     @Transactional
     public PedidoResponse checkout(Long usuarioId, CheckoutRequest request) {
+        if (!Boolean.TRUE.equals(request.terminosAceptados())) {
+            throw new ReglaNegocioException("TERMINOS_NO_ACEPTADOS",
+                    "Debes aceptar los Términos y Condiciones para realizar el pedido");
+        }
+
+        MetodoEnvioResponse envioSeleccionado = resolverMetodoEnvio(request.transportadora());
+
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado: " + usuarioId));
         if (!Boolean.TRUE.equals(usuario.getEstado())) {
@@ -73,6 +100,14 @@ public class PedidoServiceImpl implements PedidoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Carrito activo no encontrado"));
         if (carrito.getItems().isEmpty()) {
             throw new ReglaNegocioException("CARRITO_VACIO", "No se puede crear un pedido con el carrito vacío");
+        }
+
+        long totalUnidades = carrito.getItems().stream()
+                .mapToLong(ItemCarrito::getCantidad)
+                .sum();
+        if (totalUnidades > CarritoServiceImpl.MAX_UNIDADES_CARRITO) {
+            throw new ReglaNegocioException("LIMITE_CARRITO_EXCEDIDO",
+                    "Solo puedes llevar máximo " + CarritoServiceImpl.MAX_UNIDADES_CARRITO + " unidades por pedido");
         }
 
         Map<Long, ProductoVariante> variantesBloqueadas = new TreeMap<>();
@@ -95,12 +130,21 @@ public class PedidoServiceImpl implements PedidoService {
         }
 
         Pedido pedido = new Pedido();
-        pedido.setNumeroPedido("ORD-" + UUID.randomUUID().toString().replace("-", "").substring(0, 26));
+        pedido.setNumeroPedido("ORD-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT));
         pedido.setUsuario(usuario);
+        pedido.setEstado(EstadoPedido.PENDIENTE_PAGO);
         pedido.setNombreDestinatario(request.nombreDestinatario().trim());
+        pedido.setCedula(request.cedula().trim());
         pedido.setTelefonoContacto(normalizar(request.telefonoContacto()));
+        pedido.setCorreoContacto(request.correoContacto().trim().toLowerCase(Locale.ROOT));
         pedido.setDireccionEnvio(request.direccionEnvio().trim());
         pedido.setCiudad(request.ciudad().trim());
+        pedido.setDepartamento(request.departamento().trim());
+        pedido.setTransportadora(envioSeleccionado.nombre());
+        pedido.setCostoEnvio(envioSeleccionado.costo());
+        pedido.setMetodoPago(METODO_PAGO_QR);
+        pedido.setTerminosAceptados(Boolean.TRUE);
+        pedido.setExpiraEn(OffsetDateTime.now().plusHours(24));
 
         BigDecimal subtotalPedido = BigDecimal.ZERO;
         for (ItemCarrito itemCarrito : carrito.getItems()) {
@@ -123,7 +167,7 @@ public class PedidoServiceImpl implements PedidoService {
             variante.setStock(variante.getStock() - itemCarrito.getCantidad());
         }
         pedido.setSubtotal(subtotalPedido);
-        pedido.setTotal(subtotalPedido);
+        pedido.setTotal(subtotalPedido.add(envioSeleccionado.costo()));
         carrito.setEstado(EstadoCarrito.CONVERTIDO);
 
         Pedido guardado = pedidoRepository.save(pedido);
@@ -149,11 +193,41 @@ public class PedidoServiceImpl implements PedidoService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<PedidoResponse> listarAdmin(EstadoPedido estado, Pageable pageable) {
-        Page<Pedido> pedidos = estado == null
-                ? pedidoRepository.findAllByOrderByCreadoEnDesc(pageable)
-                : pedidoRepository.findByEstadoOrderByCreadoEnDesc(estado, pageable);
+    public PageResponse<PedidoResponse> listarAdmin(String termino, EstadoPedido estado, Pageable pageable) {
+        Page<Pedido> pedidos = pedidoRepository.findAll(
+                PedidoSpecifications.conFiltros(termino, estado),
+                pageable
+        );
         return PageResponse.from(pedidos.map(this::toResponse));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PedidoResponse obtenerAdmin(Long pedidoId) {
+        Pedido pedido = pedidoRepository.findById(pedidoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Pedido no encontrado: " + pedidoId));
+        return toResponse(pedido);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPedidosResumenResponse obtenerResumenAdmin() {
+        long total = pedidoRepository.count();
+        long pendientesPago = pedidoRepository.countByEstado(EstadoPedido.PENDIENTE_PAGO);
+        long pagadosVerificados = pedidoRepository.countByEstadoIn(List.of(
+                EstadoPedido.PAGADO, EstadoPedido.VERIFICADO, EstadoPedido.COMPLETADO));
+        long enProcesoEnviados = pedidoRepository.countByEstadoIn(List.of(
+                EstadoPedido.EN_PREPARACION, EstadoPedido.ENVIADO));
+        long canceladosExpirados = pedidoRepository.countByEstado(EstadoPedido.CANCELADO_EXPIRADO);
+        BigDecimal ingresos = pedidoRepository.sumarIngresosTotales(ESTADOS_VENTA);
+        return new AdminPedidosResumenResponse(
+                total,
+                pendientesPago,
+                pagadosVerificados,
+                enProcesoEnviados,
+                canceladosExpirados,
+                ingresos == null ? BigDecimal.ZERO : ingresos
+        );
     }
 
     @Override
@@ -164,27 +238,69 @@ public class PedidoServiceImpl implements PedidoService {
         }
         Pedido pedido = pedidoRepository.findById(pedidoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Pedido no encontrado: " + pedidoId));
+
+        EstadoPedido estadoAnterior = pedido.getEstado();
+        if (estadoAnterior == EstadoPedido.CANCELADO_EXPIRADO && estado != EstadoPedido.CANCELADO_EXPIRADO) {
+            throw new ReglaNegocioException("PEDIDO_CANCELADO",
+                    "Un pedido cancelado o expirado no puede reactivarse");
+        }
+
+        if (estadoAnterior != EstadoPedido.CANCELADO_EXPIRADO && estado == EstadoPedido.CANCELADO_EXPIRADO) {
+            restaurarStockPedido(pedido);
+        }
+
         pedido.setEstado(estado);
-        return toResponse(pedido);
+        return toResponse(pedidoRepository.saveAndFlush(pedido));
+    }
+
+    @Override
+    @Transactional
+    public ExpiracionPedidosResponse expirarPendientesVencidos() {
+        List<Pedido> vencidos = pedidoRepository.findByEstadoAndExpiraEnBefore(
+                EstadoPedido.PENDIENTE_PAGO,
+                OffsetDateTime.now()
+        );
+        for (Pedido pedido : vencidos) {
+            restaurarStockPedido(pedido);
+            pedido.setEstado(EstadoPedido.CANCELADO_EXPIRADO);
+            pedidoRepository.save(pedido);
+        }
+        return new ExpiracionPedidosResponse(vencidos.size());
+    }
+
+    private void restaurarStockPedido(Pedido pedido) {
+        for (ItemPedido item : pedido.getItems().stream()
+                .sorted(Comparator.comparing(i -> i.getVariante().getId()))
+                .toList()) {
+            Long varianteId = item.getVariante().getId();
+            ProductoVariante variante = varianteRepository.findByIdForUpdate(varianteId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Variante no encontrada: " + varianteId));
+            variante.setStock(variante.getStock() + item.getCantidad());
+        }
     }
 
     @Override
     @Transactional(readOnly = true)
     public String exportarCsv() {
         StringWriter csv = new StringWriter();
-        csv.append("numero_pedido,fecha,estado,usuario,correo,nombre_destinatario,telefono,direccion,ciudad,subtotal,total")
+        csv.append("numero_pedido,fecha,expira_en,estado,usuario,correo,cedula,telefono,direccion,ciudad,departamento,transportadora,metodo_pago,subtotal,costo_envio,total")
                 .append("\r\n");
         pedidoRepository.findAllByOrderByCreadoEnDesc().forEach(pedido -> {
             csv.append(csv(pedido.getNumeroPedido())).append(',')
                     .append(csv(String.valueOf(pedido.getCreadoEn()))).append(',')
+                    .append(csv(pedido.getExpiraEn() != null ? pedido.getExpiraEn().toString() : "")).append(',')
                     .append(csv(pedido.getEstado().name())).append(',')
                     .append(csv(pedido.getUsuario().getNombreCompleto())).append(',')
                     .append(csv(pedido.getUsuario().getCorreoElectronico())).append(',')
-                    .append(csv(pedido.getNombreDestinatario())).append(',')
+                    .append(csv(pedido.getCedula())).append(',')
                     .append(csv(pedido.getTelefonoContacto())).append(',')
                     .append(csv(pedido.getDireccionEnvio())).append(',')
                     .append(csv(pedido.getCiudad())).append(',')
+                    .append(csv(pedido.getDepartamento())).append(',')
+                    .append(csv(pedido.getTransportadora())).append(',')
+                    .append(csv(pedido.getMetodoPago())).append(',')
                     .append(pedido.getSubtotal().toPlainString()).append(',')
+                    .append((pedido.getCostoEnvio() != null ? pedido.getCostoEnvio() : BigDecimal.ZERO).toPlainString()).append(',')
                     .append(pedido.getTotal().toPlainString()).append("\r\n");
         });
         return csv.toString();
@@ -211,16 +327,32 @@ public class PedidoServiceImpl implements PedidoService {
                 pedido.getNumeroPedido(),
                 pedido.getEstado(),
                 pedido.getSubtotal(),
+                pedido.getCostoEnvio(),
                 pedido.getTotal(),
                 pedido.getNombreDestinatario(),
+                pedido.getCedula(),
                 pedido.getTelefonoContacto(),
+                pedido.getCorreoContacto(),
                 pedido.getDireccionEnvio(),
                 pedido.getCiudad(),
+                pedido.getDepartamento(),
+                pedido.getTransportadora(),
+                pedido.getMetodoPago(),
                 usuario.getId(),
                 usuario.getCorreoElectronico(),
                 pedido.getCreadoEn(),
+                pedido.getExpiraEn(),
                 items
         );
+    }
+
+    private MetodoEnvioResponse resolverMetodoEnvio(String valor) {
+        String buscado = valor == null ? "" : valor.trim();
+        return METODOS_ENVIO.stream()
+                .filter(m -> m.codigo().equalsIgnoreCase(buscado) || m.nombre().equalsIgnoreCase(buscado))
+                .findFirst()
+                .orElseThrow(() -> new ReglaNegocioException("ENVIO_INVALIDO",
+                        "El método de envío seleccionado no es válido"));
     }
 
     private String normalizar(String value) {
