@@ -24,7 +24,8 @@ import java.util.List;
 public class DashboardServiceImpl implements DashboardService {
 
     private static final List<EstadoPedido> ESTADOS_VENTA = List.of(
-            EstadoPedido.PAGADO, EstadoPedido.ENVIADO, EstadoPedido.COMPLETADO);
+            EstadoPedido.PAGADO, EstadoPedido.VERIFICADO, EstadoPedido.EN_PREPARACION,
+            EstadoPedido.ENVIADO, EstadoPedido.COMPLETADO);
 
     private final PedidoRepository pedidoRepository;
     private final ProductoRepository productoRepository;
@@ -54,7 +55,7 @@ public class DashboardServiceImpl implements DashboardService {
 
         return new DashboardResponse(
                 ventasHoy == null ? BigDecimal.ZERO : ventasHoy,
-                pedidoRepository.countByEstado(EstadoPedido.PENDIENTE),
+                pedidoRepository.countByEstado(EstadoPedido.PENDIENTE_PAGO),
                 pedidoRepository.countByCreadoEnGreaterThanEqualAndCreadoEnLessThan(inicioDia, inicioManana),
                 usuarioRepository.countByRol_NombreIgnoreCaseAndEstadoTrue("cliente"),
                 productoRepository.sumarStockTotalActivo(),
@@ -82,9 +83,11 @@ public class DashboardServiceImpl implements DashboardService {
         Usuario usuario = pedido.getUsuario();
         return new PedidoResponse(
                 pedido.getId(), pedido.getNumeroPedido(), pedido.getEstado(), pedido.getSubtotal(),
-                pedido.getTotal(), pedido.getNombreDestinatario(), pedido.getTelefonoContacto(),
-                pedido.getDireccionEnvio(), pedido.getCiudad(), usuario.getId(),
-                usuario.getCorreoElectronico(), pedido.getCreadoEn(), items
+                pedido.getCostoEnvio(), pedido.getTotal(), pedido.getNombreDestinatario(),
+                pedido.getCedula(), pedido.getTelefonoContacto(), pedido.getCorreoContacto(),
+                pedido.getDireccionEnvio(), pedido.getCiudad(), pedido.getDepartamento(),
+                pedido.getTransportadora(), pedido.getMetodoPago(), usuario.getId(),
+                usuario.getCorreoElectronico(), pedido.getCreadoEn(), pedido.getExpiraEn(), items
         );
     }
 }

@@ -1,9 +1,11 @@
 package com.tcnocenter.tcnocenter_backend.model.enums;
 
 public enum EstadoPedido {
-    PENDIENTE,
+    PENDIENTE_PAGO,
     PAGADO,
+    VERIFICADO,
+    EN_PREPARACION,
     ENVIADO,
     COMPLETADO,
-    CANCELADO;
+    CANCELADO_EXPIRADO;
 }

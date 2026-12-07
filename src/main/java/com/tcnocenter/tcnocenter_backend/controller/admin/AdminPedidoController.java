@@ -1,6 +1,8 @@
 package com.tcnocenter.tcnocenter_backend.controller.admin;
 
 import com.tcnocenter.tcnocenter_backend.dto.request.CambioEstadoPedidoRequest;
+import com.tcnocenter.tcnocenter_backend.dto.response.AdminPedidosResumenResponse;
+import com.tcnocenter.tcnocenter_backend.dto.response.ExpiracionPedidosResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.PageResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.PedidoResponse;
 import com.tcnocenter.tcnocenter_backend.model.enums.EstadoPedido;
@@ -32,11 +34,24 @@ public class AdminPedidoController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar pedidos")
+    @Operation(summary = "Listar pedidos con filtros por texto y estado")
     public PageResponse<PedidoResponse> listar(
+            @RequestParam(name = "q", required = false) String q,
             @RequestParam(required = false) EstadoPedido estado,
-            @PageableDefault(size = 20, sort = "creadoEn", direction = Sort.Direction.DESC) Pageable pageable) {
-        return pedidoService.listarAdmin(estado, pageable);
+            @PageableDefault(size = 10, sort = "creadoEn", direction = Sort.Direction.DESC) Pageable pageable) {
+        return pedidoService.listarAdmin(q, estado, pageable);
+    }
+
+    @GetMapping("/resumen")
+    @Operation(summary = "Obtener métricas de resumen de pedidos")
+    public AdminPedidosResumenResponse obtenerResumen() {
+        return pedidoService.obtenerResumenAdmin();
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Obtener el detalle completo de un pedido")
+    public PedidoResponse obtener(@PathVariable Long id) {
+        return pedidoService.obtenerAdmin(id);
     }
 
     @PatchMapping("/{id}/estado")
@@ -44,6 +59,12 @@ public class AdminPedidoController {
     public PedidoResponse cambiarEstado(@PathVariable Long id,
                                         @Valid @RequestBody CambioEstadoPedidoRequest request) {
         return pedidoService.cambiarEstado(id, request.estado());
+    }
+
+    @PostMapping("/expirar-vencidos")
+    @Operation(summary = "Expirar pedidos pendientes de pago con más de 24 horas y liberar stock")
+    public ExpiracionPedidosResponse expirarVencidos() {
+        return pedidoService.expirarPendientesVencidos();
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")

@@ -49,7 +49,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/carritos/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/contacto", "/api/v1/auth/registro",
                                 "/api/v1/auth/login", "/api/v1/auth/logout").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/productos/**", "/api/v1/marcas", "/api/v1/categorias", "/api/v1/colores", "/api/v1/etiquetas").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/productos/**", "/api/v1/marcas", "/api/v1/categorias", "/api/v1/colores", "/api/v1/etiquetas", "/api/v1/pedidos/metodos-envio", "/api/v1/checkout/metodos-envio").permitAll()
+                        .requestMatchers("/api/v1/checkout/**", "/api/v1/orders/**", "/api/v1/pedidos/**").authenticated()
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthFilter(jwt, usuarios), UsernamePasswordAuthenticationFilter.class)
                 .build();
