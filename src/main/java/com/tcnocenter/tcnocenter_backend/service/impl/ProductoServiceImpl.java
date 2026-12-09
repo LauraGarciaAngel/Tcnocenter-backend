@@ -4,8 +4,10 @@ import com.tcnocenter.tcnocenter_backend.dto.request.ProductoFiltroRequest;
 import com.tcnocenter.tcnocenter_backend.dto.request.ProductoRequest;
 import com.tcnocenter.tcnocenter_backend.dto.request.VarianteRequest;
 import com.tcnocenter.tcnocenter_backend.dto.response.PageResponse;
+import com.tcnocenter.tcnocenter_backend.dto.response.ProductoAdminResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.ProductoDetalleResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.ProductoResumenResponse;
+import com.tcnocenter.tcnocenter_backend.exception.ReglaNegocioException;
 import com.tcnocenter.tcnocenter_backend.exception.RecursoNoEncontradoException;
 import com.tcnocenter.tcnocenter_backend.mapper.ProductoMapper;
 import com.tcnocenter.tcnocenter_backend.model.entity.*;
@@ -16,6 +18,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 @Service
 public class ProductoServiceImpl implements ProductoService {
@@ -46,7 +53,6 @@ public class ProductoServiceImpl implements ProductoService {
     public PageResponse<ProductoResumenResponse> listarCatalogo(ProductoFiltroRequest filtro, Pageable pageable) {
         Page<Producto> page = productoRepository.findAll(
                 ProductoSpecifications.conFiltrosPublicos(filtro), pageable);
-        // Forzar carga de relaciones necesarias para el resumen
         page.getContent().forEach(p -> {
             p.getMarca().getNombre();
             p.getCategoria().getNombre();
@@ -67,72 +73,118 @@ public class ProductoServiceImpl implements ProductoService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ProductoAdminResponse> listarAdmin(Pageable pageable) {
+        Page<Producto> pagina = productoRepository.findAll(pageable);
+        Page<ProductoAdminResponse> productos = pagina.map(producto ->
+                productoMapper.toAdminResponse(
+                        productoRepository.findAdminDetalleById(producto.getId()).orElse(producto)
+                ));
+        return PageResponse.from(productos);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductoAdminResponse obtenerDetalleAdmin(Long id) {
+        Producto producto = productoRepository.findAdminDetalleById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Producto", id));
+        return productoMapper.toAdminResponse(producto);
+    }
+
+    @Override
     @Transactional
-    public ProductoDetalleResponse crear(ProductoRequest request) {
+    public ProductoAdminResponse crear(ProductoRequest request) {
         Producto producto = new Producto();
         mapearProducto(producto, request);
         if (request.variantes() != null) {
-            for (VarianteRequest vr : request.variantes()) {
-                producto.agregarVariante(mapearVariante(new ProductoVariante(), vr));
+            for (VarianteRequest variante : request.variantes()) {
+                producto.agregarVariante(mapearVariante(new ProductoVariante(), variante));
             }
         }
-        Producto guardado = productoRepository.save(producto);
-        return productoMapper.toDetalle(
-                productoRepository.findDetalleByIdAndEstadoTrue(guardado.getId()).orElse(guardado));
+
+        Producto guardado = productoRepository.saveAndFlush(producto);
+        return productoRepository.findAdminDetalleById(guardado.getId())
+                .map(productoMapper::toAdminResponse)
+                .orElseGet(() -> productoMapper.toAdminResponse(guardado));
     }
 
     @Override
     @Transactional
-    public ProductoDetalleResponse actualizar(Long id, ProductoRequest request) {
+    public ProductoAdminResponse actualizar(Long id, ProductoRequest request) {
         Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Producto", id));
         mapearProducto(producto, request);
 
         if (request.variantes() != null) {
-            // Estrategia simple: reemplazar variantes (orphanRemoval limpia las viejas)
-            producto.getVariantes().clear();
-            for (VarianteRequest vr : request.variantes()) {
-                producto.agregarVariante(mapearVariante(new ProductoVariante(), vr));
-            }
+            actualizarVariantes(producto, request.variantes());
         }
 
-        productoRepository.save(producto);
-        return productoMapper.toDetalle(
-                productoRepository.findDetalleByIdAndEstadoTrue(id)
-                        .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado: " + id)));
+        productoRepository.saveAndFlush(producto);
+        return obtenerDetalleAdmin(id);
     }
 
     @Override
     @Transactional
-    public ProductoDetalleResponse cambiarEstado(Long id, boolean estado) {
+    public ProductoAdminResponse cambiarEstado(Long id, boolean estado) {
         Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Producto", id));
         producto.setEstado(estado);
-        productoRepository.save(producto);
-        return productoMapper.toDetalle(
-                productoRepository.findById(id).orElse(producto));
+        productoRepository.saveAndFlush(producto);
+        return obtenerDetalleAdmin(id);
     }
 
     @Override
     @Transactional
     public void eliminar(Long id) {
         Producto producto = productoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado: " + id));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Producto", id));
         try {
             productoRepository.delete(producto);
             productoRepository.flush();
         } catch (DataIntegrityViolationException ex) {
-            // Si tiene historial (items_pedidos, etc.), desactivar en lugar de fallar
             producto.setEstado(false);
             productoRepository.save(producto);
         }
     }
 
+    private void actualizarVariantes(Producto producto, List<VarianteRequest> solicitudes) {
+        List<ProductoVariante> existentes = new ArrayList<>(producto.getVariantes());
+        Set<Long> idsActualizados = new HashSet<>();
+
+        for (VarianteRequest solicitud : solicitudes) {
+            if (solicitud.id() == null) {
+                producto.agregarVariante(mapearVariante(new ProductoVariante(), solicitud));
+                continue;
+            }
+
+            if (!idsActualizados.add(solicitud.id())) {
+                throw new ReglaNegocioException(
+                        "VARIANTE_DUPLICADA",
+                        "La variante " + solicitud.id() + " aparece más de una vez"
+                );
+            }
+
+            ProductoVariante existente = existentes.stream()
+                    .filter(variante -> solicitud.id().equals(variante.getId()))
+                    .findFirst()
+                    .orElseThrow(() -> new RecursoNoEncontradoException(
+                            "Variante del producto", solicitud.id()));
+
+            mapearVariante(existente, solicitud);
+        }
+
+        for (ProductoVariante existente : existentes) {
+            if (!idsActualizados.contains(existente.getId())) {
+                existente.setEstado(false);
+            }
+        }
+    }
+
     private void mapearProducto(Producto producto, ProductoRequest request) {
         Marca marca = marcaRepository.findById(request.idMarca())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Marca no encontrada: " + request.idMarca()));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Marca", request.idMarca()));
         Categoria categoria = categoriaRepository.findById(request.idCategoria())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Categoría no encontrada: " + request.idCategoria()));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Categoría", request.idCategoria()));
 
         producto.setMarca(marca);
         producto.setCategoria(categoria);
@@ -150,7 +202,7 @@ public class ProductoServiceImpl implements ProductoService {
 
         if (request.idEtiqueta() != null) {
             Etiqueta etiqueta = etiquetaRepository.findById(request.idEtiqueta())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Etiqueta no encontrada: " + request.idEtiqueta()));
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Etiqueta", request.idEtiqueta()));
             producto.setEtiqueta(etiqueta);
         } else {
             producto.setEtiqueta(null);
@@ -159,25 +211,20 @@ public class ProductoServiceImpl implements ProductoService {
 
     private ProductoVariante mapearVariante(ProductoVariante variante, VarianteRequest request) {
         Color color = colorRepository.findById(request.idColor())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Color no encontrado: " + request.idColor()));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Color", request.idColor()));
         variante.setColor(color);
         variante.setAlmacenamiento(request.almacenamiento());
         variante.setRam(request.ram());
         variante.setSkuVariante(normalizarSku(request.skuVariante()));
         variante.setPrecio(request.precio());
         variante.setPrecioAnterior(request.precioAnterior());
-        // descuento es columna generada: no se escribe
         variante.setImagenUrl(request.imagenUrl());
         variante.setStock(request.stock() != null ? request.stock() : 0);
         variante.setEstado(request.estado() != null ? request.estado() : true);
         return variante;
     }
 
-    /** sku y skuVariante vacíos se guardan como null (regla de negocio). */
     private String normalizarSku(String sku) {
-        if (sku == null || sku.isBlank()) {
-            return null;
-        }
-        return sku.trim();
+        return sku == null || sku.isBlank() ? null : sku.trim();
     }
 }
