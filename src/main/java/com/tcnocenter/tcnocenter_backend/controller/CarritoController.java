@@ -2,6 +2,7 @@ package com.tcnocenter.tcnocenter_backend.controller;
 
 import com.tcnocenter.tcnocenter_backend.dto.request.ActualizarCantidadRequest;
 import com.tcnocenter.tcnocenter_backend.dto.request.CarritoItemRequest;
+import com.tcnocenter.tcnocenter_backend.dto.response.CarritoFusionResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.CarritoResponse;
 import com.tcnocenter.tcnocenter_backend.config.security.UsuarioPrincipal;
 import com.tcnocenter.tcnocenter_backend.service.CarritoService;
@@ -85,8 +86,8 @@ public class CarritoController {
 
     @PostMapping("/fusionar")
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Fusionar el carrito invitado con el del usuario")
-    public CarritoResponse fusionar(
+    @Operation(summary = "Adoptar o fusionar el carrito invitado con el del usuario")
+    public CarritoFusionResponse fusionar(
             @AuthenticationPrincipal UsuarioPrincipal usuario,
             @RequestHeader(name = "X-Carrito-Token", required = false) UUID tokenInvitado) {
         return carritoService.fusionar(idUsuario(usuario), tokenInvitado);
