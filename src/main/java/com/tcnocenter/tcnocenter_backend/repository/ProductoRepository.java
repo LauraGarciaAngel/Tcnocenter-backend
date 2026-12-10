@@ -14,6 +14,9 @@ public interface ProductoRepository
     @EntityGraph(attributePaths = {"marca", "categoria", "etiqueta", "variantes", "variantes.color"})
     Optional<Producto> findDetalleByIdAndEstadoTrue(Long id);
 
+    @EntityGraph(attributePaths = {"marca", "categoria", "etiqueta", "variantes", "variantes.color"})
+    Optional<Producto> findAdminDetalleById(Long id);
+
     boolean existsBySkuIgnoreCase(String sku);
 
     @Query("SELECT COALESCE(SUM(p.stockTotal), 0) FROM Producto p WHERE p.estado = true")

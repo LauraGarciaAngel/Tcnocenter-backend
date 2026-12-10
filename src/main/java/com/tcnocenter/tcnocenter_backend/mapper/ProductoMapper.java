@@ -65,6 +65,45 @@ public class ProductoMapper {
         );
     }
 
+    public ProductoAdminResponse toAdminResponse(Producto p) {
+        List<VarianteAdminResponse> variantes = p.getVariantes().stream()
+                .sorted(Comparator
+                        .comparing(ProductoVariante::getAlmacenamiento)
+                        .thenComparing(ProductoVariante::getRam)
+                        .thenComparing(v -> v.getColor() != null ? v.getColor().getNombre() : ""))
+                .map(v -> new VarianteAdminResponse(
+                        v.getId(),
+                        v.getSkuVariante(),
+                        v.getAlmacenamiento(),
+                        v.getRam(),
+                        v.getColor() != null ? toColorResponse(v.getColor()) : null,
+                        v.getPrecio(),
+                        v.getPrecioAnterior(),
+                        v.getDescuento(),
+                        v.getStock(),
+                        v.getEstado()
+                ))
+                .toList();
+
+        return new ProductoAdminResponse(
+                p.getId(),
+                p.getNombre(),
+                p.getMarca() != null ? p.getMarca().getNombre() : null,
+                p.getModelo(),
+                p.getCategoria() != null ? p.getCategoria().getNombre() : null,
+                p.getSku(),
+                p.getEtiqueta() != null ? p.getEtiqueta().getNombre() : null,
+                p.getEtiqueta() != null ? p.getEtiqueta().getColor() : null,
+                p.getDescripcion(),
+                p.getPantalla(),
+                p.getCamara(),
+                p.getOs(),
+                p.getProductoUrl(),
+                p.getEstado(),
+                p.getStockTotal(),
+                variantes
+        );
+    }
     public ProductoDetalleResponse toDetalle(Producto p) {
         List<ProductoVariante> activas = p.getVariantes().stream()
                 .filter(v -> Boolean.TRUE.equals(v.getEstado()))
