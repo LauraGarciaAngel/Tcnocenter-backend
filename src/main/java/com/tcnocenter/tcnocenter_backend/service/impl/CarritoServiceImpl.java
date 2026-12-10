@@ -3,6 +3,7 @@ package com.tcnocenter.tcnocenter_backend.service.impl;
 import com.tcnocenter.tcnocenter_backend.dto.request.ActualizarCantidadRequest;
 import com.tcnocenter.tcnocenter_backend.dto.request.CarritoItemRequest;
 import com.tcnocenter.tcnocenter_backend.dto.response.CarritoItemResponse;
+import com.tcnocenter.tcnocenter_backend.dto.response.CarritoFusionResponse;
 import com.tcnocenter.tcnocenter_backend.dto.response.CarritoResponse;
 import com.tcnocenter.tcnocenter_backend.exception.RecursoNoEncontradoException;
 import com.tcnocenter.tcnocenter_backend.exception.ReglaNegocioException;
@@ -134,7 +135,7 @@ public class CarritoServiceImpl implements CarritoService {
 
     @Override
     @Transactional
-    public CarritoResponse fusionar(Long usuarioId, UUID tokenInvitado) {
+    public CarritoFusionResponse fusionar(Long usuarioId, UUID tokenInvitado) {
         if (usuarioId == null) {
             throw new ReglaNegocioException("USUARIO_REQUERIDO", "Se requiere un usuario autenticado para fusionar el carrito");
         }
@@ -155,8 +156,10 @@ public class CarritoServiceImpl implements CarritoService {
         long totalCombinado = destino.getItems().stream().mapToLong(ItemCarrito::getCantidad).sum()
                 + invitado.getItems().stream().mapToLong(ItemCarrito::getCantidad).sum();
         if (totalCombinado > MAX_UNIDADES_CARRITO) {
-            throw new ReglaNegocioException("LIMITE_CARRITO_EXCEDIDO",
-                    "Solo puedes llevar máximo " + MAX_UNIDADES_CARRITO + " unidades por pedido");
+            invitado.getItems().clear();
+            invitado.setEstado(EstadoCarrito.CONVERTIDO);
+            carritoRepository.save(invitado);
+            return new CarritoFusionResponse(toResponse(recargarCarrito(destino.getId())), true);
         }
 
         for (ItemCarrito itemInvitado : invitado.getItems().stream()
@@ -184,7 +187,7 @@ public class CarritoServiceImpl implements CarritoService {
         invitado.setEstado(EstadoCarrito.CONVERTIDO);
         carritoRepository.save(destino);
         carritoRepository.save(invitado);
-        return toResponse(recargarCarrito(destino.getId()));
+        return new CarritoFusionResponse(toResponse(recargarCarrito(destino.getId())), false);
     }
 
     private Carrito obtenerOCrearCarrito(Long usuarioId, UUID tokenInvitado) {
