@@ -44,7 +44,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(reglas -> reglas
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/v1/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/carritos/fusionar").authenticated()
                         .requestMatchers("/api/v1/carritos/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/contacto", "/api/v1/auth/registro",

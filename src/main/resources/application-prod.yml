@@ -8,8 +8,10 @@ logging:
     com.tcnocenter.tcnocenter_backend: INFO
 
 springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
   swagger-ui:
-    enabled: false
+    enabled: ${SWAGGER_ENABLED:true}
 
 server:
   error:
