@@ -19,15 +19,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductoServiceImpl implements ProductoService {
 
     private final ProductoRepository productoRepository;
+    private final ResenaRepository resenaRepository;
     private final MarcaRepository marcaRepository;
     private final CategoriaRepository categoriaRepository;
     private final EtiquetaRepository etiquetaRepository;
@@ -35,12 +40,14 @@ public class ProductoServiceImpl implements ProductoService {
     private final ProductoMapper productoMapper;
 
     public ProductoServiceImpl(ProductoRepository productoRepository,
+                               ResenaRepository resenaRepository,
                                MarcaRepository marcaRepository,
                                CategoriaRepository categoriaRepository,
                                EtiquetaRepository etiquetaRepository,
                                ColorRepository colorRepository,
                                ProductoMapper productoMapper) {
         this.productoRepository = productoRepository;
+        this.resenaRepository = resenaRepository;
         this.marcaRepository = marcaRepository;
         this.categoriaRepository = categoriaRepository;
         this.etiquetaRepository = etiquetaRepository;
@@ -61,7 +68,20 @@ public class ProductoServiceImpl implements ProductoService {
                 if (v.getColor() != null) v.getColor().getNombre();
             });
         });
-        return PageResponse.from(page.map(productoMapper::toResumen));
+        List<Long> ids = page.getContent().stream().map(Producto::getId).toList();
+        Map<Long, ResenaRepository.ResumenValoracion> valoraciones = ids.isEmpty()
+                ? Map.of()
+                : resenaRepository.resumenPublicadasPorProductoIds(ids).stream()
+                        .collect(Collectors.toMap(
+                                ResenaRepository.ResumenValoracion::getProductoId,
+                                Function.identity()));
+
+        return PageResponse.from(page.map(producto -> {
+            ResenaRepository.ResumenValoracion valoracion = valoraciones.get(producto.getId());
+            BigDecimal rating = valoracion != null ? valoracion.getRating() : BigDecimal.ZERO;
+            Long reviews = valoracion != null ? valoracion.getReviews() : 0L;
+            return productoMapper.toResumen(producto, rating, reviews);
+        }));
     }
 
     @Override

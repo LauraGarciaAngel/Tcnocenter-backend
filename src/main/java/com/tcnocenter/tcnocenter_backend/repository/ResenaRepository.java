@@ -7,8 +7,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
+import java.util.List;
 
 public interface ResenaRepository extends JpaRepository<Resena, Long> {
+    interface ResumenValoracion {
+        Long getProductoId();
+        BigDecimal getRating();
+        Long getReviews();
+    }
+
     @EntityGraph(attributePaths = "usuario")
     Page<Resena> findByProductoIdAndEstado(Long productoId, EstadoResena estado, Pageable pagina);
 
@@ -19,5 +26,17 @@ public interface ResenaRepository extends JpaRepository<Resena, Long> {
     @Query(value = "SELECT COUNT(*) FROM resenas WHERE id_producto = :id AND estado = 'publicada'",
             nativeQuery = true)
     long contarPublicadas(@Param("id") Long idProducto);
+
+    @Query(value = """
+            SELECT id_producto AS "productoId",
+                   ROUND(AVG(puntuacion), 1) AS rating,
+                   COUNT(*) AS reviews
+            FROM resenas
+            WHERE estado = 'publicada'
+              AND id_producto IN (:productoIds)
+            GROUP BY id_producto
+            """, nativeQuery = true)
+    List<ResumenValoracion> resumenPublicadasPorProductoIds(
+            @Param("productoIds") List<Long> productoIds);
 }
 
