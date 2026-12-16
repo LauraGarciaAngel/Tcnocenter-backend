@@ -23,5 +23,7 @@ public record ProductoResumenResponse(
         String imagenPrincipal,
         List<Integer> almacenamientos,
         List<Integer> rams,
-        List<ColorResponse> colores
+        List<ColorResponse> colores,
+        BigDecimal rating,
+        Long reviews
 ) {}
