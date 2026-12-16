@@ -23,6 +23,10 @@ public class ProductoMapper {
     }
 
     public ProductoResumenResponse toResumen(Producto p) {
+        return toResumen(p, null, null);
+    }
+
+    public ProductoResumenResponse toResumen(Producto p, BigDecimal rating, Long reviews) {
         List<ProductoVariante> activas = p.getVariantes().stream()
                 .filter(v -> Boolean.TRUE.equals(v.getEstado()))
                 .toList();
@@ -61,7 +65,9 @@ public class ProductoMapper {
                         .filter(Objects::nonNull)
                         .map(this::toColorResponse)
                         .distinct()
-                        .toList()
+                        .toList(),
+                rating,
+                reviews
         );
     }
 
